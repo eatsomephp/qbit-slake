@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/eatsomephp/qbit-slake/compare/v1.5.0...v1.6.0) (2026-12-16)
+
+
+### Features
+
+* animate progress bars and torrent arrivals and removals ([bcfc764](https://github.com/eatsomephp/qbit-slake/commit/bcfc764810b13989c2b99cf34943be173c4c8088))
+
 ## [1.5.0](https://github.com/eatsomephp/qbit-slake/compare/v1.4.1...v1.5.0) (2026-11-26)
 
 
