@@ -28,6 +28,7 @@ import {
   torrentColumns,
   type TorrentColumnMeta,
 } from './columns';
+import { useRowPresence } from './useRowPresence';
 import {
   isForced,
   queuePosition,
@@ -200,9 +201,19 @@ const visibleRows = computed(() =>
   virtualizer.value
     .getVirtualItems()
     .filter((v) => v.index < rows.value.length)
-    .map((v) => ({ t: rows.value[v.index]!, index: v.index, start: v.start })),
+    .map((v) => ({ t: rows.value[v.index]!, index: v.index, start: v.start, departing: false })),
 );
 const totalHeight = computed(() => virtualizer.value.getTotalSize());
+
+const { renderedRows, isSettling, isArriving } = useRowPresence({
+  rows,
+  visibleRows: visibleRows,
+  version: () => torrents.version,
+  storeSize: () => torrents.all.length,
+  rowHeight: () => rowHeight.value,
+  scrollEl,
+  toDepartingRow: (t, index, start) => ({ t, index, start, departing: true }),
+});
 
 const allRowsChecked = computed<boolean | 'indeterminate'>(() => {
   if (!selection.size || !rows.value.length) return false;
@@ -458,18 +469,21 @@ function speedLimitOf(t: Torrent, columnId: string) {
 
         <div
           class="relative select-none"
+          :class="isSettling && 'torrent-rows-settling'"
           :style="{ height: `${totalHeight}px` }"
           @click="onRowClick"
           @dblclick="onRowDoubleClick"
           @contextmenu="onRowContextMenu"
         >
           <div
-            v-for="{ t, index, start } in visibleRows"
+            v-for="{ t, index, start, departing } in renderedRows"
             :key="t.hash"
             v-memo="[
               t,
               t.rev,
               start,
+              departing,
+              isArriving(t.hash),
               rowLayoutKey,
               nowMs,
               selection.has(t.hash),
@@ -480,8 +494,11 @@ function speedLimitOf(t: Torrent, columnId: string) {
             :data-hash="t.hash"
             :aria-rowindex="index + (isStacked ? 1 : 2)"
             :aria-selected="selection.has(t.hash)"
-            class="absolute top-0 left-0 flex w-full border-b border-divider transition-colors duration-150 motion-reduce:transition-none"
+            :aria-hidden="departing || undefined"
+            class="torrent-row absolute top-0 left-0 flex w-full border-b border-divider"
             :class="[
+              departing && 'torrent-row-leave',
+              isArriving(t.hash) && 'torrent-row-enter',
               rowClass(t, index),
               isStacked && 'items-center pr-3',
               isUnselectedCursor(t.hash) &&

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { vTooltip } from '@/components/tooltip/vTooltip';
+import { watchEffect } from 'vue';
+import { useCssVar } from '@vueuse/core';
 import { useSavedViewsStore } from '@/stores/savedViews';
 import { useSelectionStore } from '@/stores/selection';
 import { useUiStore } from '@/stores/ui';
@@ -34,6 +36,13 @@ const drop = useWindowDrop();
 useShortcuts();
 useSpeedsInTitle();
 useFilterUrlSync();
+
+// Progress bars glide linearly across one poll interval, so they move steadily instead of jumping each poll.
+const MAX_PROGRESS_GLIDE_MS = 3000;
+const progressGlide = useCssVar('--sync-glide', document.documentElement);
+watchEffect(() => {
+  progressGlide.value = `${Math.min(ui.refreshInterval, MAX_PROGRESS_GLIDE_MS)}ms`;
+});
 
 // Narrowest width where worst-case sidebar values ("4096 MiB/s", an alt-limit badge, "Incomplete") fit untruncated in IBM Plex Sans. Re-measure if fonts or the transfer panel change.
 const SIDEBAR_MIN_WIDTH_PX = 256;

@@ -7,6 +7,7 @@ import { useSelectionStore } from '@/stores/selection';
 import { mobileDetailsOpen } from './mobileState';
 import TorrentSortBar from './TorrentSortBar.vue';
 import TorrentSummary from './TorrentSummary.vue';
+import { useRowPresence } from './useRowPresence';
 
 /** Phone layout: two-line rows over the same store and virtualizer pattern as the table. */
 const ROW_HEIGHT = 56;
@@ -30,8 +31,18 @@ const visible = computed(() =>
   virtualizer.value
     .getVirtualItems()
     .filter((v) => v.index < rows.value.length)
-    .map((v) => ({ t: rows.value[v.index]!, start: v.start })),
+    .map((v) => ({ t: rows.value[v.index]!, start: v.start, departing: false })),
 );
+
+const { renderedRows, isSettling, isArriving } = useRowPresence({
+  rows,
+  visibleRows: visible,
+  version: () => torrents.version,
+  storeSize: () => torrents.all.length,
+  rowHeight: () => ROW_HEIGHT,
+  scrollEl,
+  toDepartingRow: (t, _index, start) => ({ t, start, departing: true }),
+});
 
 function open(hash: string) {
   selection.selectOnly(hash);
@@ -48,15 +59,24 @@ watch(mobileDetailsOpen, (isOpen) => {
     <TorrentSortBar :count="rows.length" class="h-12" />
 
     <div ref="scrollEl" class="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="list">
-      <div class="relative" :style="{ height: `${virtualizer.getTotalSize()}px` }">
+      <div
+        class="relative"
+        :class="isSettling && 'torrent-rows-settling'"
+        :style="{ height: `${virtualizer.getTotalSize()}px` }"
+      >
         <div
-          v-for="{ t, start } in visible"
+          v-for="{ t, start, departing } in renderedRows"
           :key="t.hash"
-          v-memo="[t, t.rev, start, selection.has(t.hash)]"
+          v-memo="[t, t.rev, start, departing, isArriving(t.hash), selection.has(t.hash)]"
           role="listitem"
           :data-hash="t.hash"
-          class="absolute top-0 left-0 flex w-full items-center gap-2 border-b border-divider pr-3"
-          :class="selection.has(t.hash) && 'bg-selected'"
+          :aria-hidden="departing || undefined"
+          class="torrent-row absolute top-0 left-0 flex w-full items-center gap-2 border-b border-divider pr-3"
+          :class="[
+            departing && 'torrent-row-leave',
+            isArriving(t.hash) && 'torrent-row-enter',
+            selection.has(t.hash) && 'bg-selected',
+          ]"
           :style="{ height: `${ROW_HEIGHT}px`, transform: `translateY(${start}px)` }"
         >
           <button

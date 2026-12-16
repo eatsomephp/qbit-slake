@@ -28,7 +28,10 @@ function pointer(target: Element, type: string, clientX: number) {
 }
 
 const rowNames = (w: ReturnType<typeof mount>) =>
-  w.findAll('[role=row] [role=cell]:first-child').map((c) => c.text());
+  w
+    .findAll('[role=row][data-hash]')
+    .sort((a, b) => Number(a.attributes('aria-rowindex')) - Number(b.attributes('aria-rowindex')))
+    .map((row) => row.find('[role=cell]:first-child').text());
 
 // jsdom has no layout; give the scroll container a viewport so the virtualizer renders rows.
 beforeAll(() => {
