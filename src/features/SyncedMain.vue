@@ -37,7 +37,7 @@ useShortcuts();
 useSpeedsInTitle();
 useFilterUrlSync();
 
-// Progress bars glide linearly across one poll interval, so they move steadily instead of jumping each poll.
+// Progress bars glide across one poll interval instead of jumping each poll.
 const MAX_PROGRESS_GLIDE_MS = 3000;
 const progressGlide = useCssVar('--sync-glide', document.documentElement);
 watchEffect(() => {

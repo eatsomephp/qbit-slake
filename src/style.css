@@ -240,16 +240,16 @@
       var(--progress-to)
     );
     box-shadow: 0 0 6px -1px color-mix(in oklab, var(--progress-to) 60%, transparent);
-    transition: width var(--sync-glide, 0.6s) linear;
+    transition: width var(--sync-glide, 0.6s) ease-in-out;
   }
   .torrent-row {
     transition-property: color, background-color, border-color, outline-color, transform;
     transition-duration: 150ms, 150ms, 150ms, 150ms, 220ms;
-    transition-timing-function: ease-out;
+    transition-timing-function: ease-in-out;
   }
   /* Durations must stay within ROW_ENTER_MS / ROW_LEAVE_MS in useRowPresence.ts, or the animation is cut off. */
   .torrent-row-enter {
-    animation: torrent-row-enter 700ms ease-out;
+    animation: torrent-row-enter 700ms ease-in-out;
   }
   /* Rows hold still until a removed row has mostly faded, so they don't slide over it. */
   .torrent-rows-settling .torrent-row {
@@ -257,7 +257,7 @@
   }
   .torrent-row-leave {
     pointer-events: none;
-    animation: torrent-row-leave 240ms ease-in forwards;
+    animation: torrent-row-leave 240ms ease-in-out forwards;
   }
   .progress-down {
     --progress-from: color-mix(in oklab, var(--chart-download) 40%, var(--background));
