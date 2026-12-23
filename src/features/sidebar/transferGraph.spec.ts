@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GRAPH_HISTORY_MS, type TransferSample } from '@/stores/transfer';
 import {
+  blendViews,
   buildGraphGeometry,
+  samplesRevealedUpTo,
+  targetViewOf,
   epochMsAtFraction,
   interpolatedSampleAt,
   monotoneCurvePath,
@@ -181,5 +184,63 @@ describe('monotoneCurvePath', () => {
     const ys = [...path.matchAll(/[\d.]+,([\d.]+)/g)].map((match) => Number(match[1]));
     expect(Math.min(...ys)).toBe(2);
     expect(Math.max(...ys)).toBe(48);
+  });
+});
+
+describe('targetViewOf', () => {
+  it('frames the time window and peak that buildGraphGeometry draws by default', () => {
+    const samples = [sample(10_000, 100_000), sample(0, 0, 50_000)];
+    const view = targetViewOf(samples);
+    expect(view.domain).toEqual(timeDomainOf(samples));
+    expect(view.yScaleMaxBytesPerSec).toBeCloseTo(115_000);
+  });
+});
+
+describe('blendViews', () => {
+  const from = { domain: { startEpochMs: 0, endEpochMs: 1000 }, yScaleMaxBytesPerSec: 100 };
+  const to = { domain: { startEpochMs: 500, endEpochMs: 1500 }, yScaleMaxBytesPerSec: 300 };
+
+  it('moves the time window and the scale on their own progress', () => {
+    expect(blendViews(from, to, 0.5, 1)).toEqual({
+      domain: { startEpochMs: 250, endEpochMs: 1250 },
+      yScaleMaxBytesPerSec: 300,
+    });
+  });
+
+  it('lands exactly on the target', () => {
+    expect(blendViews(from, to, 1, 1)).toEqual(to);
+  });
+});
+
+describe('samplesRevealedUpTo', () => {
+  const samples = [sample(2000, 0), sample(1000, 1000), sample(0, 3000)];
+
+  it('reveals everything once the view reaches the newest sample', () => {
+    expect(samplesRevealedUpTo(samples, NOW)).toBe(samples);
+  });
+
+  it('draws the newest segment only up to the edge of the view', () => {
+    const revealed = samplesRevealedUpTo(samples, NOW - 500);
+    expect(revealed).toHaveLength(3);
+    expect(revealed.at(-1)).toEqual({ atEpochMs: NOW - 500, download: 2000, upload: 0 });
+  });
+});
+
+describe('buildGraphGeometry with a gliding view', () => {
+  it('ends the line at the right edge while the newest sample is still sliding in', () => {
+    const samples = [sample(30_000, 1000), sample(1000, 1000), sample(0, 1000)];
+    const target = targetViewOf(samples);
+    const view = {
+      ...target,
+      domain: { startEpochMs: target.domain.startEpochMs - 500, endEpochMs: NOW - 500 },
+    };
+    const geometry = buildGraphGeometry(samples, 200, 50, view);
+    expect(geometry.downloadLine.endsWith('200.0,' + geometry.yOfRate(1000).toFixed(1))).toBe(true);
+  });
+
+  it('scales the y axis to the view rather than the samples', () => {
+    const samples = [sample(1000, 1000), sample(0, 1000)];
+    const view = { ...targetViewOf(samples), yScaleMaxBytesPerSec: 1_000_000 };
+    expect(buildGraphGeometry(samples, 200, 50, view).yScaleMaxBytesPerSec).toBe(1_000_000);
   });
 });

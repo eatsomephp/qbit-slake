@@ -3,10 +3,11 @@ import { computed, useId, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 import { formatDuration } from '@/lib/format';
 import type { TransferSample } from '@/stores/transfer';
-import { buildGraphGeometry, spokenTimeWindowOf } from './transferGraph';
+import { buildGraphGeometry, spokenTimeWindowOf, type GraphView } from './transferGraph';
 
 const props = defineProps<{
   samples: readonly TransferSample[];
+  view: GraphView;
   heightPx: number;
   inspected: TransferSample | null;
   downloadLimit: number;
@@ -17,7 +18,9 @@ const container = useTemplateRef<HTMLDivElement>('container');
 const { width } = useElementSize(container);
 const gradientIdPrefix = useId();
 
-const geometry = computed(() => buildGraphGeometry(props.samples, width.value, props.heightPx));
+const geometry = computed(() =>
+  buildGraphGeometry(props.samples, width.value, props.heightPx, props.view),
+);
 const series = computed(() => [
   {
     name: 'upload',
@@ -47,9 +50,8 @@ const inspectedX = computed(() =>
   props.inspected ? geometry.value.xOfEpochMs(props.inspected.atEpochMs) : 0,
 );
 const inspectedTimeLabel = computed(() => {
-  const newest = props.samples.at(-1);
-  if (!props.inspected || !newest) return '';
-  const secondsAgo = Math.round((newest.atEpochMs - props.inspected.atEpochMs) / 1000);
+  if (!props.inspected) return '';
+  const secondsAgo = Math.round((props.view.domain.endEpochMs - props.inspected.atEpochMs) / 1000);
   return secondsAgo ? `${formatDuration(secondsAgo)} ago` : 'now';
 });
 const isCollectingSamples = computed(() => props.samples.length < 2);

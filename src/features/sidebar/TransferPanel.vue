@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { vTooltip } from '@/components/tooltip/vTooltip';
-import { computed, ref } from 'vue';
+import { computed, ref, toRef } from 'vue';
 import { ArrowDown, ArrowUp, Snail } from '@lucide/vue';
 import { useTorrentsStore } from '@/stores/torrents';
 import { useTransferStore } from '@/stores/transfer';
 import { formatBytes, formatSpeedValue, splitSpeedValueAndUnit } from '@/lib/format';
 import TransferGraph from './TransferGraph.vue';
-import { epochMsAtFraction, interpolatedSampleAt, timeDomainOf } from './transferGraph';
+import { epochMsAtFraction, interpolatedSampleAt } from './transferGraph';
+import { useGlidingGraphView } from './useGlidingGraphView';
 
 const torrents = useTorrentsStore();
 const transfer = useTransferStore();
+const graphView = useGlidingGraphView(toRef(transfer, 'samples'));
 
 const inspectedFraction = ref<number | null>(null);
 const inspectedSample = computed(() =>
@@ -17,7 +19,7 @@ const inspectedSample = computed(() =>
     ? null
     : interpolatedSampleAt(
         transfer.samples,
-        epochMsAtFraction(timeDomainOf(transfer.samples), inspectedFraction.value),
+        epochMsAtFraction(graphView.value.domain, inspectedFraction.value),
       ),
 );
 
@@ -103,6 +105,7 @@ const isEitherDirectionCapped = computed(() => directions.value.some(({ limit })
     <TransferGraph
       v-if="torrents.connection === 'connected'"
       :samples="transfer.samples"
+      :view="graphView"
       :inspected="inspectedSample"
       :download-limit="serverState.dl_rate_limit"
       :upload-limit="serverState.up_rate_limit"

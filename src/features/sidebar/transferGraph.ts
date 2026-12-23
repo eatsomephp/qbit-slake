@@ -16,6 +16,11 @@ export interface TimeDomain {
   endEpochMs: number;
 }
 
+export interface GraphView {
+  domain: TimeDomain;
+  yScaleMaxBytesPerSec: number;
+}
+
 export interface GraphGeometry {
   downloadLine: string;
   downloadArea: string;
@@ -31,6 +36,47 @@ export function timeDomainOf(samples: readonly TransferSample[]): TimeDomain {
   const recordedSpanMs = endEpochMs - (samples[0]?.atEpochMs ?? endEpochMs);
   const windowMs = Math.min(GRAPH_HISTORY_MS, Math.max(MIN_TIME_WINDOW_MS, recordedSpanMs));
   return { startEpochMs: endEpochMs - windowMs, endEpochMs };
+}
+
+export function targetViewOf(samples: readonly TransferSample[]): GraphView {
+  let peakBytesPerSec = 0;
+  for (const sample of samples) {
+    peakBytesPerSec = Math.max(peakBytesPerSec, sample.download, sample.upload);
+  }
+  return {
+    domain: timeDomainOf(samples),
+    yScaleMaxBytesPerSec: Math.max(
+      peakBytesPerSec * HEADROOM_ABOVE_PEAK,
+      MIN_Y_SCALE_BYTES_PER_SEC,
+    ),
+  };
+}
+
+export function blendViews(
+  from: GraphView,
+  to: GraphView,
+  timeProgress: number,
+  scaleProgress: number,
+): GraphView {
+  const lerp = (start: number, end: number, progress: number) => start + (end - start) * progress;
+  return {
+    domain: {
+      startEpochMs: lerp(from.domain.startEpochMs, to.domain.startEpochMs, timeProgress),
+      endEpochMs: lerp(from.domain.endEpochMs, to.domain.endEpochMs, timeProgress),
+    },
+    yScaleMaxBytesPerSec: lerp(from.yScaleMaxBytesPerSec, to.yScaleMaxBytesPerSec, scaleProgress),
+  };
+}
+
+export function samplesRevealedUpTo(
+  samples: readonly TransferSample[],
+  endEpochMs: number,
+): readonly TransferSample[] {
+  const newest = samples.at(-1);
+  if (!newest || newest.atEpochMs <= endEpochMs) return samples;
+  const revealed = samples.filter((sample) => sample.atEpochMs < endEpochMs);
+  const edge = interpolatedSampleAt(samples, endEpochMs);
+  return edge ? [...revealed, edge] : revealed;
 }
 
 export function spokenTimeWindowOf(samples: readonly TransferSample[]): string {
@@ -118,17 +164,10 @@ export function buildGraphGeometry(
   samples: readonly TransferSample[],
   widthPx: number,
   heightPx: number,
+  view: GraphView = targetViewOf(samples),
 ): GraphGeometry {
-  const domain = timeDomainOf(samples);
+  const { domain, yScaleMaxBytesPerSec } = view;
   const domainSpanMs = domain.endEpochMs - domain.startEpochMs;
-  let peakBytesPerSec = 0;
-  for (const sample of samples) {
-    peakBytesPerSec = Math.max(peakBytesPerSec, sample.download, sample.upload);
-  }
-  const yScaleMaxBytesPerSec = Math.max(
-    peakBytesPerSec * HEADROOM_ABOVE_PEAK,
-    MIN_Y_SCALE_BYTES_PER_SEC,
-  );
   const baselineY = heightPx - BASELINE_INSET_PX;
   const plotHeight = baselineY - TOP_INSET_PX;
 
@@ -137,9 +176,11 @@ export function buildGraphGeometry(
   const yOfRate = (bytesPerSec: number) =>
     baselineY - (bytesPerSec / yScaleMaxBytesPerSec) * plotHeight;
 
+  const revealedSamples = samplesRevealedUpTo(samples, domain.endEpochMs);
+
   function pathsFor(rateOf: (sample: TransferSample) => number) {
-    if (samples.length < 2) return { line: '', area: '' };
-    const drawnSamples = withZeroLeadIn(samples, domain);
+    if (revealedSamples.length < 2) return { line: '', area: '' };
+    const drawnSamples = withZeroLeadIn(revealedSamples, domain);
     const line = monotoneCurvePath(
       drawnSamples.map((sample) => ({
         x: xOfEpochMs(sample.atEpochMs),
@@ -147,7 +188,7 @@ export function buildGraphGeometry(
       })),
     );
     const firstX = xOfEpochMs(drawnSamples[0]!.atEpochMs).toFixed(1);
-    const lastX = xOfEpochMs(samples.at(-1)!.atEpochMs).toFixed(1);
+    const lastX = xOfEpochMs(revealedSamples.at(-1)!.atEpochMs).toFixed(1);
     return { line, area: `${line}L${lastX},${heightPx}L${firstX},${heightPx}Z` };
   }
 
