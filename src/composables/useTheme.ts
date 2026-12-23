@@ -13,7 +13,7 @@ const CUSTOM_THEME_SEEN_KEY = 'slake:customThemeSeen';
 /** Starts from the last visit's answer so a custom theme doesn't flash the default on load. */
 export const customThemeAvailable = ref(localStorage.getItem(CUSTOM_THEME_SEEN_KEY) === 'true');
 
-let customThemeLink: HTMLLinkElement | null = null;
+let customThemeStyle: HTMLStyleElement | null = null;
 
 function isDark(colorScheme: ColorScheme, systemDark: boolean): boolean {
   return colorScheme === 'dark' || (colorScheme === 'system' && systemDark);
@@ -24,16 +24,30 @@ function rememberCustomThemeAvailability(available: boolean) {
   localStorage.setItem(CUSTOM_THEME_SEEN_KEY, String(available));
 }
 
-/** theme.css is optional and sits next to index.html, so a 404 here is expected. */
-function loadCustomThemeStylesheet() {
-  if (customThemeLink) return;
-  customThemeLink = document.createElement('link');
-  customThemeLink.rel = 'stylesheet';
-  customThemeLink.href = CUSTOM_THEME_FILE;
-  customThemeLink.media = 'not all';
-  customThemeLink.addEventListener('load', () => rememberCustomThemeAvailability(true));
-  customThemeLink.addEventListener('error', () => rememberCustomThemeAvailability(false));
-  document.head.append(customThemeLink);
+async function fetchCustomThemeCss(): Promise<string | null> {
+  try {
+    const response = await fetch(CUSTOM_THEME_FILE, { cache: 'no-cache' });
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!response.ok || contentType.includes('text/html')) return null;
+    return await response.text();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * theme.css is optional and sits next to index.html. Fetched rather than <link>ed because
+ * qBittorrent answers a missing file with a text/plain 404 (and may serve a real one as
+ * text/plain), which a stylesheet link reports as a nosniff MIME error.
+ */
+async function loadCustomThemeStylesheet() {
+  if (customThemeStyle) return;
+  customThemeStyle = document.createElement('style');
+  customThemeStyle.media = 'not all';
+  document.head.append(customThemeStyle);
+  const css = await fetchCustomThemeCss();
+  if (css !== null) customThemeStyle.textContent = css;
+  rememberCustomThemeAvailability(css !== null);
 }
 
 let colorCanvas: CanvasRenderingContext2D | null | undefined;
@@ -65,7 +79,7 @@ function applyTheme(colorScheme: ColorScheme, themePreference: unknown, systemDa
   const theme = resolveTheme(themePreference, customThemeAvailable.value);
   root.classList.toggle('dark', isDark(colorScheme, systemDark));
   root.dataset.theme = theme;
-  if (customThemeLink) customThemeLink.media = theme === 'custom' ? 'all' : 'not all';
+  if (customThemeStyle) customThemeStyle.media = theme === 'custom' ? 'all' : 'not all';
   const background = getComputedStyle(root).getPropertyValue('--background').trim();
   if (background) setWindowChromeColor(toHexColor(background));
 }
@@ -75,7 +89,7 @@ function applyTheme(colorScheme: ColorScheme, themePreference: unknown, systemDa
  * No inline <script> in index.html: qBittorrent's CSP may block it.
  */
 export function applyInitialTheme() {
-  loadCustomThemeStylesheet();
+  void loadCustomThemeStylesheet();
   applyTheme(
     (localStorage.getItem(COLOR_SCHEME_KEY) as ColorScheme | null) ?? 'system',
     localStorage.getItem(THEME_KEY),

@@ -2,9 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type ThemeModule = typeof import('./useTheme');
 
-function customThemeLink() {
-  return document.head.querySelector<HTMLLinkElement>('link[href="theme.css"]')!;
+function customThemeStyle() {
+  return document.head.querySelector<HTMLStyleElement>('style')!;
 }
+
+function serveCustomTheme(response: Response | Error) {
+  const fetchMock = vi.fn(() =>
+    response instanceof Error ? Promise.reject(response) : Promise.resolve(response),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+const notFound = () =>
+  new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
 
 async function loadFreshModule(): Promise<ThemeModule> {
   vi.resetModules();
@@ -17,6 +28,7 @@ beforeEach(() => {
   document.documentElement.className = '';
   delete document.documentElement.dataset.theme;
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  serveCustomTheme(notFound());
 });
 
 afterEach(() => {
@@ -39,31 +51,51 @@ describe('applyInitialTheme', () => {
   });
 
   it('requests theme.css without applying it until it is the active theme', async () => {
+    const fetchMock = serveCustomTheme(new Response(':root { --background: red; }'));
     (await loadFreshModule()).applyInitialTheme();
-    expect(customThemeLink().media).toBe('not all');
+    expect(fetchMock).toHaveBeenCalledWith('theme.css', expect.anything());
+    expect(customThemeStyle().media).toBe('not all');
   });
 
   it('switches to theme.css once it loads, and remembers it is there', async () => {
+    serveCustomTheme(new Response(':root { --background: red; }'));
     const theme = await loadFreshModule();
     theme.applyInitialTheme();
-    customThemeLink().dispatchEvent(new Event('load'));
-    expect(theme.customThemeAvailable.value).toBe(true);
+    await vi.waitFor(() => expect(theme.customThemeAvailable.value).toBe(true));
+    expect(customThemeStyle().textContent).toContain('--background: red');
     expect(localStorage.getItem('slake:customThemeSeen')).toBe('true');
+  });
+
+  it('uses theme.css even when qBittorrent serves it as plain text', async () => {
+    serveCustomTheme(
+      new Response(':root { --background: red; }', { headers: { 'content-type': 'text/plain' } }),
+    );
+    const theme = await loadFreshModule();
+    theme.applyInitialTheme();
+    await vi.waitFor(() => expect(theme.customThemeAvailable.value).toBe(true));
   });
 
   it('starts on theme.css when it was there last visit, avoiding a flash of the default', async () => {
     localStorage.setItem('slake:customThemeSeen', 'true');
+    serveCustomTheme(new Response(':root { --background: red; }'));
     (await loadFreshModule()).applyInitialTheme();
     expect(document.documentElement.dataset.theme).toBe('custom');
-    expect(customThemeLink().media).toBe('all');
+    expect(customThemeStyle().media).toBe('all');
   });
 
-  it('forgets theme.css when it is no longer served', async () => {
+  it.each([
+    ['a 404', notFound()],
+    [
+      'an HTML fallback page',
+      new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }),
+    ],
+    ['a network error', new TypeError('Failed to fetch')],
+  ])('forgets theme.css when the server answers with %s', async (_, response) => {
     localStorage.setItem('slake:customThemeSeen', 'true');
+    serveCustomTheme(response);
     const theme = await loadFreshModule();
     theme.applyInitialTheme();
-    customThemeLink().dispatchEvent(new Event('error'));
-    expect(theme.customThemeAvailable.value).toBe(false);
+    await vi.waitFor(() => expect(theme.customThemeAvailable.value).toBe(false));
     expect(localStorage.getItem('slake:customThemeSeen')).toBe('false');
   });
 });
