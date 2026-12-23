@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
+import { useTimeoutFn } from '@vueuse/core';
 import { useRoute, useRouter } from 'vue-router';
 import { LoaderCircle } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -18,7 +19,31 @@ const password = ref('');
 const busy = ref(false);
 const error = ref<string | null>(null);
 
+const SESSION_RETRY_MS = 3_000;
+
+async function resumeSessionOnceReachable() {
+  if (app.auth !== 'unknown') return;
+  try {
+    if ((await app.checkSession()) === 'authenticated') {
+      await router.replace(safeRedirect(route.query.redirect));
+      return;
+    }
+    error.value = null;
+  } catch {
+    if (app.auth !== 'unknown') return;
+    error.value = "Can't reach qBittorrent. Retrying…";
+    retrySessionCheck.start();
+  }
+}
+
+const retrySessionCheck = useTimeoutFn(resumeSessionOnceReachable, SESSION_RETRY_MS, {
+  immediate: false,
+});
+
+onMounted(resumeSessionOnceReachable);
+
 async function submit() {
+  retrySessionCheck.stop();
   busy.value = true;
   error.value = null;
   try {

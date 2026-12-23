@@ -19,9 +19,16 @@ applyInitialTheme();
 const pinia = createPinia();
 createApp(App).use(pinia).use(router).use(VueQueryPlugin).mount('#app');
 
-// Any 403 means the session is gone: clear session state and go to login.
-window.addEventListener(UNAUTHORIZED_EVENT, () => {
+let verifyingSession = false;
+window.addEventListener(UNAUTHORIZED_EVENT, async () => {
   const app = useAppStore(pinia);
+  if (app.auth !== 'authenticated' || verifyingSession) return;
+  verifyingSession = true;
+  try {
+    if (!(await app.isSessionLost())) return;
+  } finally {
+    verifyingSession = false;
+  }
   if (app.auth !== 'authenticated') return;
   app.onLoggedOut();
   const current = router.currentRoute.value;

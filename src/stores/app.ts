@@ -39,6 +39,19 @@ export const useAppStore = defineStore('app', () => {
     return auth.value;
   }
 
+  /**
+   * qBittorrent also answers 403 for non-session reasons (e.g. "Cannot write to directory"
+   * from setLocation), so a 403 alone must not log the user out. Network errors keep the session.
+   */
+  async function isSessionLost(): Promise<boolean> {
+    try {
+      await qbit.getWebApiVersion();
+      return false;
+    } catch (err) {
+      return err instanceof QbtHttpError && err.status === 403;
+    }
+  }
+
   /** Resolves false on wrong credentials. Throws QbtHttpError(403) when the IP is banned. */
   async function login(username: string, password: string): Promise<boolean> {
     if (!(await qbit.login(username, password))) return false;
@@ -78,6 +91,7 @@ export const useAppStore = defineStore('app', () => {
     webApiVersion,
     isVersionSupported,
     checkSession,
+    isSessionLost,
     login,
     logout,
     onLoggedOut,

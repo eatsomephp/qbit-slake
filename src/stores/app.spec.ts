@@ -118,3 +118,19 @@ describe('app store session', () => {
     expect(reset).toHaveBeenCalledOnce();
   });
 });
+
+describe('isSessionLost', () => {
+  it('keeps the session when a probe succeeds after an unrelated 403', async () => {
+    expect(await useAppStore().isSessionLost()).toBe(false);
+  });
+
+  it('reports the session lost when the probe is also refused', async () => {
+    provider.getWebApiVersion.mockRejectedValue(new QbtHttpError(403, 'Forbidden'));
+    expect(await useAppStore().isSessionLost()).toBe(true);
+  });
+
+  it('keeps the session when qBittorrent is unreachable', async () => {
+    provider.getWebApiVersion.mockRejectedValue(new TypeError('Failed to fetch'));
+    expect(await useAppStore().isSessionLost()).toBe(false);
+  });
+});
