@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.7.0](https://github.com/eatsomephp/qbit-slake/compare/v1.6.0...v1.7.0) (2026-12-23)
+
+
+### Features
+
+* glide the transfer graph between samples ([09dd2a2](https://github.com/eatsomephp/qbit-slake/commit/09dd2a291eccacb5e9b26811b5aa78641c1ab8ec))
+
+
+### Bug Fixes
+
+* load custom theme.css without nosniff MIME errors ([a333c59](https://github.com/eatsomephp/qbit-slake/commit/a333c59e7dfd96f21abe51bd23080f83e0edbea3))
+* stop logging out on unrelated 403s and unreachable startup checks ([afa0376](https://github.com/eatsomephp/qbit-slake/commit/afa037683181415fb88bcc4fdebcf05cbad5e6c7))
+
 ## [1.6.0](https://github.com/eatsomephp/qbit-slake/compare/v1.5.0...v1.6.0) (2026-12-16)
 
 
